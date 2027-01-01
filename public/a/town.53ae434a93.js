@@ -54,7 +54,7 @@ const BOARD0=BOARD.slice();let LAYK='';const layoutKey=(old,kinds,names)=>(old?'
 function setLayout(old,kinds,names){for(let i=0;i<30;i++){if('cgsdw'.includes(BOARD0[i]))BOARD[i]=kinds&&kinds[i]||BOARD0[i];if(NAMES[i]!==undefined)NAMES[i]=kinds?names[i]:NAMES0[i]}setCorners(old);LAYK=layoutKey(old,kinds,names)}
 try{const q=JSON.parse(localStorage.getItem('tb-layout')||'null');if(q)setLayout(q.old,q.kinds,q.names)}catch{}
 let world;
-let PLACE,INNER,SHOP,COMMONS=()=>{},CORNERFREE=()=>false,COMMONTREE=null,KEEPOUT=[]; // the new places, all in mods/65-places.js
+let PLACE,INNER,SHOP,COMMONS=()=>{},CORNERFREE=()=>false,COMMONTREE=null,KEEPOUT=[],TREELESS=()=>false; // the new places, all in mods/65-places.js
 // ---- five sides. Side q faces the direction (-sin, cos) of q fifths of a turn: 0 is the bottom, then on clockwise
 const NS=5,ANG=2*Math.PI/5,TK=Math.tan(Math.PI/5),CK=Math.cos(Math.PI/5),SA=[0,1,2,3,4].map(q=>Math.sin(q*ANG)),CA=[0,1,2,3,4].map(q=>Math.cos(q*ANG));
 // a point seen from the nearest side: q = which one, w = feet out from the middle of town, u = feet along it
@@ -4188,7 +4188,7 @@ function patchTown(dirty){const set=new Set(dirty),W0=world,rects=dirty.map(lotR
   OCC=kept(OCC,set);BLD=kept(BLD,set);BLOB=kept(BLOB,set);LITTER=kept(LITTER,set);TREES=kept(TREES,set);PADS=kept(PADS,set);const H0=kept(HALO,set),L0=kept(LAMPS,set),nT=TREES.length,nB=BLOB.length;
   // and is laid out again
   world=new T.Group();bag={};SB={};BEDS=[];HALO=[];OCCON=true;for(const i of dirty)lotBuild(BOARD[i],i);roadZ=null;NOFENCE=false;fine=false;yaw=0;ORG.set(0,0,0);
-  {const T1=TREES.splice(nT).filter(t=>!(TREEOUT&&TREEOUT(t.x,t.z))&&wd(t.x,t.z)>=2.2&&!BLD.some(b=>{const x=t.x-b[0],z=t.z-b[1];return Math.abs(x*b[2]-z*b[3])<b[4]+1.5&&Math.abs(x*b[3]+z*b[2])<b[5]+1.5}));TREES.push(...T1)}
+  {const T1=TREES.splice(nT).filter(t=>!(TREEOUT&&TREEOUT(t.x,t.z))&&!TREELESS(t.x,t.z)&&wd(t.x,t.z)>=2.2&&!BLD.some(b=>{const x=t.x-b[0],z=t.z-b[1];return Math.abs(x*b[2]-z*b[3])<b[4]+1.5&&Math.abs(x*b[3]+z*b[2])<b[5]+1.5}));TREES.push(...T1)}
   OCCON=false;occGrid();scatter(set);litterFall(set);for(const k of['F:leaf','F:leafS'])for(const b of bag[k]||[])upLeaf(b);for(let i=nT;i<TREES.length;i++)upTree(TREES[i]);for(let i=nB;i<BLOB.length;i++)upBlob(BLOB[i]);
   for(const m of YARDS){const P=m.geometry.attributes.position;let ch=false;for(let i=0;i<P.count;i++){const x=P.getX(i),z=P.getZ(i);if(!inR(x,z,12))continue;const h=yh(x,z),y=h>.03?.5+h:.40;if(Math.abs(P.getY(i)-y)>1e-4){P.setY(i,y);ch=true}}if(ch){P.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.boundingBox=null;m.geometry.computeBoundingSphere()}}
   for(const[m,i,x,z,h,k]of EDGE){const v=yh(x,z)-h;if(Math.abs(v)>.02){m.instanceMatrix.array[i*16+13]+=v*k;m.instanceMatrix.needsUpdate=true}}for(const[t,h]of ET){const v=yh(t.x,t.z)-h;t.m[13]+=v*.85;t.y+=v}for(const[b,h]of EB)b[1]+=yh(b[0],b[2])-h;
@@ -4319,6 +4319,8 @@ const gy=(x,z)=>.42+yh(x,z),dropAt=(x,z,w,t,d,a,y=gy(x,z))=>{Q4.setFromAxisAngle
 const bankAt=(x,z,l,a,y,k,r)=>{const c=Math.cos(a),n=Math.sin(a),m=Math.max(2,Math.round(l/1.7));for(let j=0;j<m;j++){const u=((j+.5)/m-.5)*l,o=(r()-.5)*.7,b=r(),w=(2.0+b*2.2)*k,t=(.38+.75*b*b+.18*r())*k;dropAt(x+u*c+o*n,z-u*n+o*c,w+l/m*.7,t,(1.7+r()*1.1)*k,a+(r()-.5)*.55,y);if(r()<.16){const q=.6+r()*.9;dropAt(x+u*c+o*n,z-u*n+o*c,q,t+q*.42,q,r()*3,y)}}};
 const lotLine=(i,u,v)=>LWD(LF(i),u,v);
 const inTurn=(o,x,z)=>{const c=Math.cos(o.r||0),n=Math.sin(o.r||0),X=x-o[0],Z=z-o[1];return[X*c-Z*n,X*n+Z*c]},outTurn=(o,u,v)=>{const c=Math.cos(o.r||0),n=Math.sin(o.r||0);return[o[0]+u*c+v*n,o[1]-u*n+v*c]},onWalk=(L,x,z,m)=>L.some(o=>{const[u,v]=inTurn(o,x,z);return Math.abs(u)<o[2]+m&&Math.abs(v)<o[3]+m});
+// trees that are about to be taken away again (in a wall, in water, at a game stand) get no lights and no snow round their foot
+const goner=t=>TREELESS(t.x,t.z)||wd(t.x,t.z)<2.2||BLD.some(b=>{const x=t.x-b[0],z=t.z-b[1];return Math.abs(x*b[2]-z*b[3])<b[4]+1.5&&Math.abs(x*b[3]+z*b[2])<b[5]+1.5});
 function winterLot(i){WHO=i;NEWS={};const d=dims(),FF=LF(i),q=FF.side,u0=FF.x-FF.L/2,u1=FF.x+FF.L/2,W=(LW[i]||{}).walks||[],D=(LW[i]||{}).doors||[],face1=-q*ANG;let sd=i*131+7;const r=()=>{sd=sd*16807%2147483647;return sd/2147483647};
   // plowed banks along both curbs and a lip of snow where the lawn meets the sidewalk
   for(const[v,w,t,y]of[[d.C+1.0,2.3,.95,-.02],[d.B-1.0,2.3,.95,-.02],[d.D-.75,1.9,.5,.42],[d.A+.75,1.9,.5,.42]]){let u=u0+r()*2;while(u<u1-1.5){const l=Math.min(u1-u,3.5+r()*7),c=u+l/2,[x,z]=lotLine(i,c,v);if(!W.some(o=>{const[u5,v5]=LLC(FF,o[0],o[1]);return Math.abs(u5-c)<o[2]+l/2+.4&&Math.abs(v5-v)<o[3]+9})&&wd(x,z)>4&&!(y>.1&&occD(x,z)<.02&&r()<.6)){if(y<.1)bankAt(x,z,l+.8,face1,y,1,r);else dropAt(x,z,l+1.2,t*(.55+r()*.75),w*(.75+r()*.5),face1,y)}u+=l+(r()<.12?2+r()*4:.1)}}
@@ -4327,16 +4329,16 @@ function winterLot(i){WHO=i;NEWS={};const d=dims(),FF=LF(i),q=FF.side,u0=FF.x-FF
   // drifts lean on the walls, deepest in the corners
   for(const b of BLD){if(b.o!==i||b[6]+3>2.6)continue;const hw=b[4]-3.5,hd=b[5]-3.5,c=b[2],s1=b[3],A=Math.atan2(s1,c);if(hw<3||hd<3||hw>70)continue;for(const[o,l,e]of[[hd,hw,-1],[hd,hw,1],[hw,hd,-1],[hw,hd,1]]){const alongX=l===hw&&o===hd;let t=-l;while(t<l){const len=Math.min(2.5+r()*6,l*2),m=t+len/2,edge1=Math.abs(m)>l-3,u=alongX?m:e*o,v=alongX?e*o:m,x=b[0]+u*c+v*s1,z=b[1]-u*s1+v*c;t+=len*(.8+r()*.4);const dp=1.6+r()*2.2+(edge1?1:0);if(r()<.22&&!edge1||onWalk(W,x,z,2.2)||D.some(p=>Math.hypot(p[0]-x,p[1]-z)<6.5))continue;const Y=ringY(x,z,b);dropAt(x,z,alongX?len+1.6:dp*2,(.7+r()*1.1)*(edge1?1.35:1),alongX?dp*2:len+1.6,A,Y)}}}
   // a soft ring round every trunk
-  for(const t of TREES)if(t.o===i){const h=t.r/.78,w=(3.6+h*.085)*(.9+r()*.3);dropAt(t.x,t.z,w,.5+r()*.25,w,r()*3,t.m[13]<2?gy(t.x,t.z):t.m[13]-.2)}
+  for(const t of TREES)if(t.o===i&&!goner(t)){const h=t.r/.78,w=(3.6+h*.085)*(.9+r()*.3);dropAt(t.x,t.z,w,.5+r()*.25,w,r()*3,t.m[13]<2?gy(t.x,t.z):t.m[13]-.2)}
   const free=(R0,tries,ok)=>{for(let k=0;k<tries;k++){const o=r()<.5,x1=u0+6+r()*(u1-u0-12),v=o?d.A+6+r()*24:d.D-6-r()*24,[x,z]=lotLine(i,x1,v);if(occD(x,z)<R0||onWalk(W,x,z,R0)||wd(x,z)<R0+5||TREES.some(t=>Math.hypot(t.x-x,t.z-z)<R0+2.5)||BLD.some(b=>{const a=x-b[0],c=z-b[1];return Math.abs(a*b[2]-c*b[3])<b[4]+R0-2&&Math.abs(a*b[3]+c*b[2])<b[5]+R0-2})||BAGSP.some(p=>Math.hypot(p[0]-x,p[1]-z)<R0+5)||ok&&!ok(x,z))continue;return[x,z,v]}return null};
   for(const k in NEWS)(bag[k]=bag[k]||[]).push(...NEWS[k]);NEWS=null;fine=true;SOFT=true;yaw=0;ORG.set(0,0,0);const home1=GC[BOARD[i]],faceSt=v=>{const[a,b]=lotLine(i,0,v>d.C+10?-1:1);return Math.atan2(a,b)};
   if(home1){const m=1+(r()<.55?1:0);for(let k=0;k<m;k++){const p=free(2.6,30);if(p)snowman(p[0],gy(p[0],p[1])-.15,p[1],faceSt(p[2])+(r()-.5)*.7,.9+r()*.25,Math.floor(r()*6))}
     // one evergreen in the yard gets lights, if there is one
-    const E1=TREES.filter(t=>t.o===i&&(t.kind==='spruce'||t.kind==='fir')&&t.r/.78<34);E1.slice(0,2).forEach(t=>trimTree(t.x,t.m[13]+(t.m[13]<2?.85*yh(t.x,t.z):0),t.z,t.r/.78*.99,{wide:t.kind==='fir'?.33:.235,star:true,balls:.6,C:r()<.5?BULB.warm:BULB.mix}));
+    const E1=TREES.filter(t=>t.o===i&&(t.kind==='spruce'||t.kind==='fir')&&t.r/.78<34&&!goner(t));E1.slice(0,2).forEach(t=>trimTree(t.x,t.m[13]+(t.m[13]<2?.85*yh(t.x,t.z):0),t.z,t.r/.78*.99,{wide:t.kind==='fir'?.33:.235,star:true,balls:.6,C:r()<.5?BULB.warm:BULB.mix}));
     for(const p of D){const[x,z,nx,nz]=p,a=Math.atan2(nx,nz);for(const e of[-1,1]){const w=[x+nz*e*3.4,z-nx*e*3.4];if(occD(...w)>.4&&r()<.8)for(let k=0;k<2;k++)gift(w[0]+(r()-.5)*1.3,gy(...w)-.05,w[1]+(r()-.5)*1.3,.62+r()*.4,Math.floor(r()*6))}}
     // candy canes along the front walk
     for(const w5 of W){const[,,a,b]=w5,lng=b>=a,L=(lng?b:a)*2,o=(lng?a:b)+1.1;if(L<7||o>5)continue;const m=Math.min(5,Math.floor(L/4.2));for(let k=0;k<m;k++)for(const e of[-1,1]){const t=-L/2+(k+.5)*L/m,[x,z]=outTurn(w5,lng?e*o:t,lng?t:e*o);if(!onWalk(W,x,z,.3))cane(x,gy(x,z)-.1,z,3.3,(w5.r||0)+(lng?(e>0?Math.PI:0):(e>0?Math.PI/2:-Math.PI/2)))}}}
-  if(BOARD[i].startsWith('card')&&i%12===3){const p=free(9,160)||free(6.5,200);if(p){const h=30+r()*5,y=gy(p[0],p[1])-.4;for(let k=TREES.length;k--;)if(Math.hypot(TREES[k].x-p[0],TREES[k].z-p[1])<13)TREES.splice(k,1);bigTree(p[0],y,p[1],h)}}
+  if(BOARD[i].startsWith('card')&&i%12===3){const off=(x,z)=>!TREELESS(x,z,11),p=free(9,160,off)||free(6.5,400,off);if(p){const h=30+r()*5,y=gy(p[0],p[1])-.4;for(let k=TREES.length;k--;)if(Math.hypot(TREES[k].x-p[0],TREES[k].z-p[1])<13)TREES.splice(k,1);bigTree(p[0],y,p[1],h)}}
   SOFT=false;fine=false;WHO=0}
 const ringY=(x,z)=>gy(x,z)-.1;
 function bigTree(x,y,z,h){const n0=TREES.length,o=ORG.clone(),a=yaw;ORG.set(0,0,0);yaw=0;plant('spruce',x,y,z,h,'#4a7350',0);const t=TREES[n0];t.o=WHO;t.m=new T.Matrix4().compose(V3(x,y,z),new T.Quaternion().setFromAxisAngle(YA,1),V3(h*1.12,h,h*1.12)).elements.slice();t.m[13]=y-.85*yh(x,z);trimTree(x,y,z,h,{wide:.262,n:1.5,balls:1.4});for(let k=0;k<16;k++){const b=k*2.4,q=h*(.13+.075*hN(k,5));gift(x+Math.cos(b)*q,y+.15,z+Math.sin(b)*q,.8+.7*hN(k,9),k)}asK(0,()=>put('cyl',x,y,z,h*.115,.5,h*.115,RED));ORG.copy(o);yaw=a}
@@ -4346,7 +4348,7 @@ function winterTown(){const d=dims(),r0=s.radius,cc=(d.B+d.C)/2-r0-s.road/2;WHO=
   const T1=TREES.filter(t=>!t.o&&offTown(t.x,t.z)<70);for(const t of T1){const h=t.r/.78,w=3.6+h*.085;dropAt(t.x,t.z,w,.55,w,r()*3,t.m[13]+.05)}
   for(const k in NEWS)(bag[k]=bag[k]||[]).push(...NEWS[k]);NEWS=null;fine=true;SOFT=true;
   // the town's great tree stands on the common
-  if(COMMONTREE){const[x,z,h]=COMMONTREE;for(let k=TREES.length;k--;)if(Math.hypot(TREES[k].x-x,TREES[k].z-z)<16)TREES.splice(k,1);bigTree(x,.5+ht(x,z)-.1,z,h)}
+  if(COMMONTREE&&!TREELESS(COMMONTREE[0],COMMONTREE[1],6)){const[x,z,h]=COMMONTREE;for(let k=TREES.length;k--;)if(Math.hypot(TREES[k].x-x,TREES[k].z-z)<16)TREES.splice(k,1);bigTree(x,.5+ht(x,z)-.1,z,h)}
   SOFT=false;fine=false}
 {const f=scatter;scatter=function(set){if(!WINTER())return f(set);if(!set){snowOver(BASE0);winterTown()}for(const m of CAPL){const e=m.elements,h=yh(e[12],e[14]);if(h>.03)e[13]+=h*.9}CAPL=[];for(let i=0;i<30;i++)if(!isC(i)&&(!set||set.has(i)))winterLot(i);
   SOFT=true;for(const q of candidates().Q){if(set&&!set.has(q.lot)||!q.far&&occD(q.X,q.Z)<=2.2)continue;WHO=q.lot;NEWS={};for(const[x,z,t,w,h,c,r]of q.L){const y=offTown(x,z)>4?outY(x,z)+.3:inset(x,z)>9?.5+ht(x,z):.45+yh(x,z);put('rock',x,y+t*.16,z,w,h,t,c,r);Q4.setFromAxisAngle(YA,r);pile(C3.set(x,y+t*.16+h*.42,z),w*1.5,h*.5+.15,t*1.3,Q4)}for(const k in NEWS)(bag[k]=bag[k]||[]).push(...NEWS[k]);NEWS=null}SOFT=false;WHO=0};
@@ -4900,7 +4902,7 @@ const ARCD=(()=>{const g=new T.Group();g.visible=false;scene.add(g);let texS=nul
   // the lumber camp, the fort on the hill and the way up to it, and the banks of the rink
   const CLEAR=[];
   // nothing grows in the pasture, over the stands or in front of their signs
-  const NOTREE=Object.keys(KIT).flatMap(k=>{const p=spotOf(k);return[[p.x,p.z,13],[p.fx,p.fz,13],[p.hx,p.hz,14]]});{const b0=buildTrees;buildTrees=()=>{for(let i=TREES.length;i--;){const t=TREES[i];if(t.x>P.x0-3&&t.x<P.px+6&&t.z>P.z0+2&&t.z<P.z1-2||Math.abs(t.x-CT.x)<44&&t.z>CT.z-27&&t.z<CT.z+66||CLEAR.some(q=>t.x>q[0]&&t.x<q[2]&&t.z>q[1]&&t.z<q[3])||NOTREE.some(q=>Math.hypot(t.x-q[0],t.z-q[1])<q[2]))TREES.splice(i,1)}b0()}
+  const NOTREE=Object.keys(KIT).flatMap(k=>{const p=spotOf(k);return[[p.x,p.z,13],[p.fx,p.fz,13],[p.hx,p.hz,14]]});{TREELESS=(x,z,m=0)=>x>P.x0-3-m&&x<P.px+6+m&&z>P.z0+2-m&&z<P.z1-2+m||Math.abs(x-CT.x)<44+m&&z>CT.z-27-m&&z<CT.z+66+m||CLEAR.some(q=>x>q[0]-m&&x<q[2]+m&&z>q[1]-m&&z<q[3]+m)||NOTREE.some(q=>Math.hypot(x-q[0],z-q[1])<q[2]+m);const b0=buildTrees;buildTrees=()=>{for(let i=TREES.length;i--;)if(TREELESS(TREES[i].x,TREES[i].z))TREES.splice(i,1);b0()}
     // and no hay comes up through the court
     const f0=flush;flush=function(){for(const k in bag)if(/mead|flw|tuft|fall|leaf|fern/.test(k))bag[k]=bag[k].filter(e=>{const m=e[0].elements;return Math.abs(m[12]-CT.x)>CT.l+7||Math.abs(m[14]-CT.z)>CT.w+7}).filter(e=>{const m=e[0].elements;return!CLEAR.some(q=>m[12]>q[0]+8&&m[12]<q[2]-8&&m[14]>q[1]+8&&m[14]<q[3]-8)});else if(/snw/.test(k))bag[k]=bag[k].filter(e=>{const m=e[0].elements,x=m[12],z=m[14];return!(x>P.x0+6&&x<P.px&&z>P.z0+3&&z<P.z1-3||Math.abs(x-CT.x)<CT.l+9&&Math.abs(z-CT.z)<CT.w+9||CLEAR.some(q=>x>q[0]+6&&x<q[2]-6&&z>q[1]+6&&z<q[3]-6))});return f0.apply(this,arguments)}}
   function clear(){for(const o of g.children.slice()){g.remove(o);if(o.isInstancedMesh)o.dispose();else o.geometry&&o.geometry!==barG&&o.geometry.dispose()}coins=[]}
